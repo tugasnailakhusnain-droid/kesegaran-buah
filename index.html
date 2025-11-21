@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Deteksi Kesegaran Buah — HTML Only</title>
+
+<style>
+    body {
+        margin: 0;
+        font-family: Arial;
+        background: #111;
+        color: white;
+        text-align: center;
+    }
+    h1 { margin-top: 30px; }
+    video {
+        width: 90%;
+        max-width: 900px;
+        margin-top: 20px;
+        border-radius: 10px;
+        background: black;
+    }
+    #box {
+        position: absolute;
+        border: 3px solid white;
+        width: 150px;
+        height: 150px;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+    }
+    #status {
+        margin-top: 20px;
+        font-size: 28px;
+        font-weight: bold;
+    }
+    #startBtn {
+        margin-top: 20px;
+        padding: 14px 30px;
+        font-size: 20px;
+        background: #00aaff;
+        border: none;
+        border-radius: 10px;
+        color: black;
+        font-weight: bold;
+        cursor: pointer;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>Deteksi Kesegaran Buah 🍎</h1>
+<p>Arahkan buah ke kotak putih. Browser akan mendeteksi apakah buah segar atau tidak segar.</p>
+
+<button id="startBtn">Nyalakan Kamera</button>
+
+<div style="position: relative; display: flex; justify-content: center;">
+    <video id="video" autoplay muted playsinline></video>
+    <div id="box"></div>
+</div>
+
+<div id="status">Status: —</div>
+
+<script>
+// =========================
+// 1. START CAMERA
+// =========================
+document.getElementById("startBtn").onclick = async () => {
+    const video = document.getElementById("video");
+
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "environment" }
+        });
+        video.srcObject = stream;
+
+        document.getElementById("startBtn").style.display = "none";
+
+        detectLoop();
+    } catch (err) {
+        alert("Gagal akses kamera. Cek permission.");
+    }
+};
+
+
+// =========================
+// 2. DETECTION LOOP
+// =========================
+function detectLoop() {
+    const video = document.getElementById("video");
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+
+    function analyze() {
+        if (video.videoWidth === 0) {
+            requestAnimationFrame(analyze);
+            return;
+        }
+
+        const w = video.videoWidth;
+        const h = video.videoHeight;
+
+        canvas.width = w;
+        canvas.height = h;
+
+        ctx.drawImage(video, 0, 0, w, h);
+
+        // ambil area tengah
+        const size = 100;
+        const cx = w / 2;
+        const cy = h / 2;
+
+        const data = ctx.getImageData(cx - size/2, cy - size/2, size, size).data;
+
+        let r_sum = 0, g_sum = 0, b_sum = 0, count = 0;
+
+        for (let i = 0; i < data.length; i += 4) {
+            r_sum += data[i];
+            g_sum += data[i+1];
+            b_sum += data[i+2];
+            count++;
+        }
+
+        const r = r_sum / count;
+        const g = g_sum / count;
+        const b = b_sum / count;
+
+        // LOGIKA SEDERHANA (pisang):
+        let label = "Tidak Segar";
+
+        if (r > 160 && g > 150 && b < 120) label = "Segar";       // kuning
+        if (r < 80 && g < 80 && b < 80) label = "Tidak Segar";     // gelap/coklat
+        if (g > r && g > b) label = "Tidak Segar";                  // kehijauan → mentah
+
+        document.getElementById("status").innerHTML = "Status: " + label;
+        speak(label);
+
+        setTimeout(analyze, 700);
+    }
+
+    analyze();
+}
+
+
+// =========================
+// 3. TEXT TO SPEECH
+// =========================
+let lastSpoken = "";
+function speak(text) {
+    if (text === lastSpoken) return;
+    lastSpoken = text;
+
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "id-ID";
+    utter.pitch = 1;
+    utter.rate = 1;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(utter);
+}
+
+</script>
+
+</body>
+</html>
